@@ -66,8 +66,10 @@ PostgreSQL démarre ensuite tout seul avec Windows.
 
 ### Récupérer le code
 
-- **Sans Git** : sur la page GitHub du projet, bouton vert **Code** → **Download ZIP**, puis décompresse le dossier où tu veux (par exemple dans *Documents*).
-- **Avec Git** : `git clone <adresse du dépôt>`.
+Le code est sur GitHub : <https://github.com/Maleau/strava-map> (dépôt privé pour l'instant : il faut avoir été invité et être connecté à GitHub pour y accéder).
+
+- **Sans Git** : sur cette page, bouton vert **Code** → **Download ZIP**, puis décompresse le dossier où tu veux (par exemple dans *Documents*). Le dossier s'appelle `strava-map-main`.
+- **Avec Git** : `git clone https://github.com/Maleau/strava-map.git`.
 
 ### Ouvrir un terminal dans le dossier du projet
 
@@ -124,7 +126,7 @@ Pour **arrêter** l'application : dans le terminal, appuie sur **Ctrl + C** (sur
 
 ### Mettre à jour l'application
 
-Récupère la nouvelle version du code (nouveau ZIP ou `git pull`), copie ton fichier `.env.local` dans le nouveau dossier si tu as changé de dossier, puis relance :
+Récupère la nouvelle version du code (nouveau ZIP depuis GitHub, ou `git pull` dans le dossier), copie ton fichier `.env.local` dans le nouveau dossier si tu as changé de dossier, puis relance :
 
 ```bash
 npm install

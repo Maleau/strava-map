@@ -87,7 +87,7 @@ Les tracés de l'utilisateur sont privés : ils restent dans le navigateur et la
 
 ## Git
 
-Repo git local (seul commit : init Create Next App). Ne committer / pousser que sur demande. Ne jamais committer `.env.local`, `.pgdata/`, ni des exports Strava.
+Dépôt GitHub **privé** [Maleau/strava-map](https://github.com/Maleau/strava-map), branche `main` (suit `origin/main`). Ne committer / pousser que sur demande. Ne jamais committer `.env.local`, `.pgdata/`, ni des exports Strava.
 
 ## Pistes pour la suite
 
