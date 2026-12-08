@@ -25,7 +25,7 @@ ZoneView (clic voie) ───────────────────�
 | `src/app/api/import` | Lots d'activités importées (≤ 50, validées par zod), dédoublonnage, remplacement d'un tracé simplifié par un détaillé |
 | `src/app/api/sync` | Synchronisation via l'API Strava (profils `strava` uniquement) |
 | `src/app/api/zones` | `GET` liste + % ; `POST` crée une zone dessinée |
-| `src/app/api/zones/[key]` | `key` = slug du catalogue ou id. Construit la zone en arrière-plan si besoin (`after()`), `?retry=1`, `?fields=stats` (complétion seule), `DELETE` (zones perso) |
+| `src/app/api/zones/[key]` | `key` = slug du catalogue ou id. Construit la zone en arrière-plan si besoin (`after()`), `?retry=1`, `?fields=stats` (complétion seule), `?from&to&types=Run,Ride` (passages filtrés par dates et sports ; `sports` = nombre d'activités par sport dans la zone sur la période), `?acts=only:1,2` / `except:3` (choix d'activités ; `activities` = activités passées dans la zone, sans ce filtre, avec `zm` = longueur de voies couverte), `DELETE` (zones perso) |
 | `src/app/api/exclusions` | `POST {wayId, excluded, name?}` : exclusion manuelle d'une voie |
 | `src/components/` | Composants client (cartes, panneaux, import) |
 | `src/lib/` | Logique serveur (voir ci-dessous) + `client.ts` (helpers navigateur) |
@@ -95,8 +95,10 @@ Temps observés : 10e arr. ~25 s, bois de Vincennes ~80 s, tout Paris ~100 s. Le
 ## Front
 
 - `useMaplibre(style)` : crée la carte et expose `map` après `style.load`. `fitTo` et `panelPadding` cadrent la vue en tenant compte du panneau latéral.
+- `useMapLabels(map)` (`useMaplibre.ts`) : affiche / masque les couches `symbol` du fond CARTO (textes), préférence commune dans `localStorage`.
+- Panneaux flottants repliables (`PanelToggle`, état dans `localStorage`) ; pastilles de sports partagées (`SportFilter`) ; liste d'activités avec recherche et cases (`ActivityList`, choix en mémoire seulement : `only` + ids ou « toutes sauf » + ids, envoyé à l'API sous la forme la plus courte).
 - `HeatmapView` : tous les sports sont chargés une fois, le filtre par sport est fait côté client. Modes `heat` et `raw` (préférence dans `localStorage`).
-- `ZoneView` : les tronçons sont une source GeoJSON avec `id` = id du tronçon. L'état fait/à faire/exclu est porté par `feature-state`, pour qu'un changement de dates ne recharge pas la géométrie. Un clic sur une voie la sélectionne (filtre sur la propriété `w` = way OSM).
+- `ZoneView` : les tronçons sont une source GeoJSON avec `id` = id du tronçon. L'état fait/à faire/exclu est porté par `feature-state`, pour qu'un changement de dates ou de sports ne recharge pas la géométrie (sports choisis dans l'URL, `?types=`). Un clic sur une voie la sélectionne (filtre sur la propriété `w` = way OSM).
 - `ZoneDraw` : dessin de polygone maison (clics sur la carte).
 
 ## Déploiement (non fait)

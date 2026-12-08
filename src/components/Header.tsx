@@ -52,7 +52,13 @@ export function Header() {
   return (
     <header className="z-10 flex h-14 shrink-0 items-center gap-4 border-b border-white/10 bg-neutral-950 px-4 text-sm">
       <Link href="/" className="flex items-center gap-2 font-semibold text-white">
-        <span className="inline-block h-3 w-3 rounded-full bg-orange-500 shadow-[0_0_12px_#f97316]" />
+        {/* même dessin que le favicon (src/app/icon.svg), sans le fond */}
+        <svg viewBox="6 10 50 44" className="h-6 w-6" aria-hidden>
+          <path d="M12 48 C 20 48, 20 30, 30 30 S 38 18, 50 16" fill="none" stroke="#f97316" strokeWidth="10" strokeLinecap="round" opacity="0.25" />
+          <path d="M12 48 C 20 48, 20 30, 30 30 S 38 18, 50 16" fill="none" stroke="#fb923c" strokeWidth="5" strokeLinecap="round" />
+          <circle cx="12" cy="48" r="5" fill="#fff" />
+          <circle cx="50" cy="16" r="5" fill="#f97316" />
+        </svg>
         Strava Map
       </Link>
       {athlete && (

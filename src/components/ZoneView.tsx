@@ -5,12 +5,21 @@ import Link from "next/link";
 import { useParams, useRouter } from "next/navigation";
 import { useEffect, useMemo, useState } from "react";
 import { api, km, pct, rangeQuery, type Completion } from "@/lib/client";
+import { ActivityList, PICK_ALL, pickQuery, type ActItem, type Pick } from "./ActivityList";
 import { DateRangePicker, useDateRange } from "./DateRangePicker";
-import { fitTo, panelPadding, useMaplibre } from "./useMaplibre";
+import { PanelToggle, usePanelCollapsed } from "./PanelToggle";
+import { SportFilter } from "./SportFilter";
+import { fitTo, panelPadding, useMapLabels, useMaplibre } from "./useMaplibre";
 
 type Street = { name: string; totalM: number; doneM: number };
 type ExcludedWay = { wayId: number; name: string | null; lengthM: number };
-type Stats = { completion: Completion; doneIds: number[]; excludedIds: number[]; excludedWays: ExcludedWay[]; streets: Street[] };
+type Stats = {
+  completion: Completion;
+  sports: Record<string, number>;
+  activities: ActItem[];
+  doneIds: number[]; excludedIds: number[]; excludedWays: ExcludedWay[];
+  streets: Street[];
+};
 type BuildInfo = { closedKm: number; closedAreas: string[]; mergedKm: number } | null;
 type ZoneInfo = { id: number; name: string; kind: "catalog" | "custom"; status: string; error?: string | null };
 type Segments = GeoJSON.FeatureCollection<GeoJSON.LineString, { n: string | null; w: number }>;
@@ -26,18 +35,42 @@ const DONE = "#16a34a";
 const TODO = "#ef4444";
 const EXCLUDED = "#a3a3a3";
 
+/** Sports choisis, synchronisés avec l'URL (?types=Run,Ride) ; vide = tous. */
+function useSportTypes(): [string[], (t: string[]) => void] {
+  const [types, setTypes] = useState<string[]>([]);
+  useEffect(() => {
+    const t = new URLSearchParams(window.location.search).get("types");
+    // eslint-disable-next-line react-hooks/set-state-in-effect -- lecture de l'URL au montage
+    if (t) setTypes(t.split(",").filter(Boolean));
+  }, []);
+  const update = (t: string[]) => {
+    setTypes(t);
+    const u = new URL(window.location.href);
+    if (t.length) u.searchParams.set("types", t.join(","));
+    else u.searchParams.delete("types");
+    window.history.replaceState(null, "", u);
+  };
+  return [types, update];
+}
+
 export function ZoneView() {
   const { key } = useParams<{ key: string }>();
   const router = useRouter();
   const { container, map } = useMaplibre("light");
   const [range, setRange] = useDateRange();
+  const [types, setTypes] = useSportTypes();
+  const [collapsed, setCollapsed] = usePanelCollapsed("zone");
   const [zone, setZone] = useState<ZoneInfo | null>(null);
   const [geo, setGeo] = useState<{ boundary: GeoJSON.MultiPolygon; bbox: [number, number, number, number]; segments: Segments } | null>(null);
   const [stats, setStats] = useState<Stats | null>(null);
   const [error, setError] = useState<string | null>(null);
-  // plage de dates pour laquelle `stats` a été calculé ("" = toutes dates)
+  // filtre (dates + sports) pour lequel `stats` a été calculé ("" = toutes dates, tous sports)
   const [statsKey, setStatsKey] = useState<string | null>(null);
   const [todoOnly, setTodoOnly] = useState(false);
+  const [labels, setLabels] = useMapLabels(map);
+  // onglet du bas du panneau, et choix d'activités (cases de la liste)
+  const [tab, setTab] = useState<"streets" | "activities">("streets");
+  const [pick, setPick] = useState<Pick>(PICK_ALL);
   const [showAllStreets, setShowAllStreets] = useState(false);
 
   const [attempt, setAttempt] = useState(0);
@@ -61,7 +94,7 @@ export function ZoneView() {
         if (r.zone.status === "ready" && r.segments && r.boundary && r.bbox) {
           setGeo({ boundary: r.boundary, bbox: r.bbox, segments: r.segments });
           setBuildInfo(r.buildInfo ?? null);
-          setStats({ completion: r.completion, doneIds: r.doneIds, excludedIds: r.excludedIds, excludedWays: r.excludedWays, streets: r.streets });
+          setStats({ completion: r.completion, sports: r.sports, activities: r.activities, doneIds: r.doneIds, excludedIds: r.excludedIds, excludedWays: r.excludedWays, streets: r.streets });
           setStatsKey("");
         } else if (r.zone.status === "building" || r.zone.status === "pending") {
           timer = setTimeout(load, 4000);
@@ -77,11 +110,16 @@ export function ZoneView() {
     };
   }, [key, attempt]);
 
-  // Plage de dates : on ne recharge que les stats (la géométrie ne change pas)
+  // Plage de dates / sports : on ne recharge que les stats (la géométrie ne change pas)
+  // (la liste d'activités ne dépend pas du choix d'activités : pas de boucle de rechargement)
+  const actIds = useMemo(() => (stats?.activities ?? []).map((a) => a.id), [stats]);
+  const query = [rangeQuery(range), types.length ? `types=${encodeURIComponent(types.join(","))}` : "", pickQuery(pick, actIds)]
+    .filter(Boolean)
+    .join("&");
   useEffect(() => {
     if (!geo) return;
     let cancelled = false;
-    const q = rangeQuery(range);
+    const q = query;
     api<Stats>(`/api/zones/${key}?fields=stats&${q}`)
       .then((s) => {
         if (cancelled) return;
@@ -92,7 +130,7 @@ export function ZoneView() {
     return () => {
       cancelled = true;
     };
-  }, [range, key, geo, statsVersion]);
+  }, [query, key, geo, statsVersion]);
 
   // Couches de la carte
   useEffect(() => {
@@ -221,7 +259,7 @@ export function ZoneView() {
   };
 
   const c = stats?.completion;
-  const loadingStats = statsKey !== rangeQuery(range);
+  const loadingStats = statsKey !== query;
   const building = zone && zone.status !== "ready" && zone.status !== "error";
 
   return (
@@ -229,12 +267,24 @@ export function ZoneView() {
       <div className="absolute inset-0">
         <div ref={container} className="h-full w-full" />
       </div>
-      <aside className="absolute bottom-3 left-3 top-3 flex w-80 flex-col gap-4 overflow-hidden rounded-xl border border-white/10 bg-neutral-950/90 p-4 text-sm text-white shadow-2xl backdrop-blur">
-        <div>
-          <Link href="/zones" className="text-xs text-neutral-400 hover:text-white">
-            ← Toutes les zones
-          </Link>
-          <h1 className="mt-1 text-lg font-semibold leading-tight">{zone?.name ?? "…"}</h1>
+      <aside
+        className={`absolute left-3 top-3 flex w-80 max-w-[calc(100%-1.5rem)] flex-col gap-4 overflow-hidden rounded-xl border border-white/10 bg-neutral-950/90 p-4 text-sm text-white shadow-2xl backdrop-blur ${
+          collapsed ? "max-h-[calc(100%-1.5rem)]" : "bottom-3"
+        }`}
+      >
+        <div className="flex items-start justify-between gap-2">
+          <div className="min-w-0">
+            <Link href="/zones" className="text-xs text-neutral-400 hover:text-white">
+              ← Toutes les zones
+            </Link>
+            <h1 className="mt-1 text-lg font-semibold leading-tight">{zone?.name ?? "…"}</h1>
+          </div>
+          <div className="flex items-center gap-2">
+            {collapsed && c && (
+              <span className={`text-lg font-bold tabular-nums text-orange-400 ${loadingStats ? "opacity-50" : ""}`}>{pct(c.pct)}</span>
+            )}
+            <PanelToggle collapsed={collapsed} onChange={setCollapsed} />
+          </div>
         </div>
 
         {error && <p className="rounded-md bg-red-500/10 p-2 text-xs text-red-300">{error}</p>}
@@ -259,7 +309,7 @@ export function ZoneView() {
           </div>
         )}
 
-        {c && (
+        {c && !collapsed && (
           <>
             <div className={loadingStats ? "opacity-50 transition" : "transition"}>
               <div className="flex items-baseline justify-between">
@@ -274,6 +324,9 @@ export function ZoneView() {
               </p>
             </div>
             <DateRangePicker value={range} onChange={setRange} />
+            {(Object.keys(stats?.sports ?? {}).length > 1 || types.length > 0) && (
+              <SportFilter counts={stats?.sports ?? {}} value={types} onChange={setTypes} />
+            )}
             <div className="flex flex-wrap items-center justify-between gap-x-3 gap-y-1 text-xs">
               <div className="flex gap-3 whitespace-nowrap">
                 <span className="flex items-center gap-1">
@@ -291,6 +344,10 @@ export function ZoneView() {
               <label className="flex cursor-pointer items-center gap-1 text-neutral-300">
                 <input type="checkbox" checked={todoOnly} onChange={(e) => setTodoOnly(e.target.checked)} className="accent-orange-500" />
                 À faire seulement
+              </label>
+              <label className="flex cursor-pointer items-center gap-1 text-neutral-300">
+                <input type="checkbox" checked={labels} onChange={(e) => setLabels(e.target.checked)} className="accent-orange-500" />
+                Noms sur la carte
               </label>
             </div>
             {selected && (
@@ -364,8 +421,26 @@ export function ZoneView() {
               </details>
             )}
             <div className="flex min-h-0 flex-1 flex-col">
-              <h2 className="mb-2 text-xs font-semibold uppercase tracking-wide text-neutral-400">Rues à compléter</h2>
-              <ul className="min-h-0 flex-1 space-y-1 overflow-y-auto pr-1">
+              <div className="mb-2 flex gap-3 border-b border-white/10 text-xs font-semibold uppercase tracking-wide" role="tablist">
+                {(
+                  [
+                    ["streets", "Rues à compléter"],
+                    ["activities", `Activités (${stats?.activities.length ?? 0})`],
+                  ] as const
+                ).map(([t, label]) => (
+                  <button
+                    key={t}
+                    role="tab"
+                    aria-selected={tab === t}
+                    onClick={() => setTab(t)}
+                    className={`-mb-px border-b-2 pb-1.5 ${tab === t ? "border-orange-500 text-white" : "border-transparent text-neutral-400 hover:text-white"}`}
+                  >
+                    {label}
+                  </button>
+                ))}
+              </div>
+              {tab === "activities" && stats && <ActivityList items={stats.activities} pick={pick} onChange={setPick} />}
+              <ul className={`min-h-0 flex-1 space-y-1 overflow-y-auto pr-1 ${tab === "streets" ? "" : "hidden"}`}>
                 {streets.map((s) => (
                   <li key={s.name}>
                     <button
@@ -394,7 +469,7 @@ export function ZoneView() {
           </>
         )}
 
-        {zone?.kind === "custom" && (
+        {zone?.kind === "custom" && !collapsed && (
           <button
             onClick={async () => {
               if (!confirm(`Supprimer la zone « ${zone.name} » ?`)) return;

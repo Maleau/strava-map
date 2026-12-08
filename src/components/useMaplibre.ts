@@ -55,3 +55,32 @@ export function fitTo(map: MlMap, coords: Iterable<[number, number]>, padding = 
   }
   if (any) map.fitBounds(b, { padding, maxZoom: 15, duration: 0 });
 }
+
+const LABELS_KEY = "sm-map-labels";
+
+/**
+ * Affichage des textes du fond de carte (villes, rues, lieux…), préférence commune à toutes les cartes.
+ * Ce sont les couches `symbol` du style CARTO (nos couches à nous sont des lignes).
+ */
+export function useMapLabels(map: MlMap | null): [boolean, (v: boolean) => void] {
+  const [show, setShow] = useState(true);
+  useEffect(() => {
+    try {
+      // eslint-disable-next-line react-hooks/set-state-in-effect -- préférence locale lue au montage
+      if (localStorage.getItem(LABELS_KEY) === "0") setShow(false);
+    } catch {}
+  }, []);
+  useEffect(() => {
+    if (!map) return;
+    for (const l of map.getStyle().layers) {
+      if (l.type === "symbol") map.setLayoutProperty(l.id, "visibility", show ? "visible" : "none");
+    }
+  }, [map, show]);
+  const update = (v: boolean) => {
+    setShow(v);
+    try {
+      localStorage.setItem(LABELS_KEY, v ? "1" : "0");
+    } catch {}
+  };
+  return [show, update];
+}

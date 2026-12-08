@@ -1,31 +1,25 @@
 "use client";
 
 import polyline from "@mapbox/polyline";
-import type { GeoJSONSource } from "maplibre-gl";
+import type { GeoJSONSource, MapLayerMouseEvent } from "maplibre-gl";
 import { useEffect, useMemo, useRef, useState } from "react";
-import { api, km, rangeQuery, SPORT_LABELS } from "@/lib/client";
+import { api, km, rangeQuery } from "@/lib/client";
+import { ActivityList, isPicked, PICK_ALL, type Pick } from "./ActivityList";
 import { DateRangePicker, useDateRange } from "./DateRangePicker";
 import { useSync } from "./Header";
 import { useMe } from "./MeProvider";
-import { fitTo, useMaplibre } from "./useMaplibre";
+import { PanelToggle, usePanelCollapsed } from "./PanelToggle";
+import { SportFilter } from "./SportFilter";
+import { fitTo, panelPadding, useMapLabels, useMaplibre } from "./useMaplibre";
 
-type Act = { id: number; t: string; d: string; m: number | null; p: string };
+type Act = { id: number; n: string | null; t: string; d: string; m: number | null; p: string };
+
+const decode = (p: string) => polyline.decode(p).map(([lat, lng]) => [lng, lat] as [number, number]);
 
 const EMPTY = { type: "FeatureCollection" as const, features: [] };
 
 type Mode = "heat" | "raw";
 const MODE_KEY = "sm-heatmap-mode";
-
-/** Ordre des filtres : course à pied, vélo, puis le reste par ordre alphabétique. */
-const SPORT_ORDER = ["Run", "Ride"];
-function sortSports(types: string[]) {
-  return [...types].sort((a, b) => {
-    const ia = SPORT_ORDER.indexOf(a);
-    const ib = SPORT_ORDER.indexOf(b);
-    if (ia !== -1 || ib !== -1) return (ia === -1 ? 99 : ia) - (ib === -1 ? 99 : ib);
-    return (SPORT_LABELS[a] ?? a).localeCompare(SPORT_LABELS[b] ?? b, "fr");
-  });
-}
 
 const PAINT: Record<Mode, { glow: boolean; color: string; opacity: number; width: [number, number] }> = {
   heat: { glow: true, color: "#ffb37a", opacity: 0.35, width: [0.8, 2.2] },
@@ -43,6 +37,12 @@ export function HeatmapView() {
   const [error, setError] = useState<string | null>(null);
   const [version, setVersion] = useState(0);
   const fitted = useRef(false);
+  const [collapsed, setCollapsed] = usePanelCollapsed("heatmap");
+  const [labels, setLabels] = useMapLabels(map);
+  // choix d'activités (cases de la liste) et activité mise en évidence sur la carte
+  const [pick, setPick] = useState<Pick>(PICK_ALL);
+  const [listOpen, setListOpen] = useState(false);
+  const [focused, setFocused] = useState<number | null>(null);
   const { sync, syncing, message } = useSync();
 
   // Première connexion : import automatique
@@ -91,15 +91,16 @@ export function HeatmapView() {
 
   // sports présents sur la période, avec leur nombre d'activités
   const sportCounts = useMemo(() => {
-    const c = new Map<string, number>();
-    for (const a of acts ?? []) c.set(a.t, (c.get(a.t) ?? 0) + 1);
+    const c: Record<string, number> = {};
+    for (const a of acts ?? []) c[a.t] = (c[a.t] ?? 0) + 1;
     return c;
   }, [acts]);
-  const sports = useMemo(() => sortSports([...sportCounts.keys()]), [sportCounts]);
-  const shown = useMemo(
-    () => (acts ?? []).filter((a) => !types || types.length === 0 || types.includes(a.t)),
+  // activités de la période et des sports choisis (la liste), puis celles cochées (la carte)
+  const listed = useMemo(
+    () => (acts ?? []).filter((a) => !types || types.length === 0 || types.includes(a.t)).reverse(),
     [acts, types],
   );
+  const shown = useMemo(() => listed.filter((a) => isPicked(pick, a.id)), [listed, pick]);
 
   const geojson = useMemo(() => {
     if (!acts || types === null) return EMPTY;
@@ -107,8 +108,8 @@ export function HeatmapView() {
       type: "FeatureCollection" as const,
       features: shown.map((a) => ({
         type: "Feature" as const,
-        properties: { t: a.t },
-        geometry: { type: "LineString" as const, coordinates: polyline.decode(a.p).map(([lat, lng]) => [lng, lat]) },
+        properties: { t: a.t, id: a.id },
+        geometry: { type: "LineString" as const, coordinates: decode(a.p) },
       })),
     };
   }, [acts, shown, types]);
@@ -142,6 +143,26 @@ export function HeatmapView() {
           "line-opacity": 0.35,
         },
       });
+      // activité choisie dans la liste
+      map.addLayer({
+        id: "heat-focus",
+        type: "line",
+        source: "heat",
+        filter: ["==", ["get", "id"], -1],
+        layout: { "line-cap": "round", "line-join": "round" },
+        paint: { "line-color": "#ffffff", "line-width": ["interpolate", ["linear"], ["zoom"], 8, 2, 14, 4] },
+      });
+      // clic sur un tracé : on retrouve l'activité dans la liste
+      map.on("click", "heat-line", (e: MapLayerMouseEvent) => {
+        const id = e.features?.[0]?.properties?.id;
+        if (typeof id === "number") {
+          setFocused(id);
+          setListOpen(true);
+          setCollapsed(false);
+        }
+      });
+      map.on("mouseenter", "heat-line", () => (map.getCanvas().style.cursor = "pointer"));
+      map.on("mouseleave", "heat-line", () => (map.getCanvas().style.cursor = ""));
     }
     const p = PAINT[mode];
     map.setLayoutProperty("heat-glow", "visibility", p.glow ? "visible" : "none");
@@ -152,20 +173,32 @@ export function HeatmapView() {
       fitted.current = true;
       fitTo(map, geojson.features.flatMap((f) => f.geometry.coordinates as [number, number][]));
     }
+    // eslint-disable-next-line react-hooks/exhaustive-deps -- setCollapsed n'est utilisé que dans le gestionnaire de clic
   }, [map, geojson, mode]);
 
-  const totalM = shown.reduce((s, a) => s + (a.m ?? 0), 0);
-  const toggle = (t: string) => {
-    const cur = types ?? [];
-    setTypes(cur.includes(t) ? cur.filter((x) => x !== t) : [...cur, t]);
+  useEffect(() => {
+    if (!map || !map.getLayer("heat-focus")) return;
+    map.setFilter("heat-focus", ["==", ["get", "id"], focused ?? -1]);
+  }, [map, focused, geojson]);
+
+  const focus = (id: number | null) => {
+    setFocused(id);
+    const a = id == null ? null : acts?.find((x) => x.id === id);
+    if (map && a) fitTo(map, decode(a.p), panelPadding(60));
   };
+
+  const totalM = shown.reduce((s, a) => s + (a.m ?? 0), 0);
 
   return (
     <div className="relative flex-1">
       <div className="absolute inset-0">
         <div ref={container} className="h-full w-full" />
       </div>
-      <aside className="absolute left-3 top-3 w-72 space-y-4 rounded-xl border border-white/10 bg-neutral-950/85 p-4 text-sm text-white shadow-2xl backdrop-blur">
+      <aside
+        className={`absolute left-3 top-3 flex w-72 max-w-[calc(100%-1.5rem)] flex-col gap-4 rounded-xl border border-white/10 bg-neutral-950/85 p-4 text-sm text-white shadow-2xl backdrop-blur ${
+          listOpen && !collapsed ? "bottom-3" : "max-h-[calc(100%-1.5rem)]"
+        }`}
+      >
         <div className="flex items-start justify-between gap-2">
           <div>
             <h2 className="font-semibold">{mode === "heat" ? "Ma heatmap" : "Mes tracés"}</h2>
@@ -173,53 +206,64 @@ export function HeatmapView() {
               {acts == null ? "Chargement…" : `${shown.length} activité${shown.length > 1 ? "s" : ""} · ${km(totalM)}`}
             </p>
           </div>
-          <div className="flex rounded-md bg-white/10 p-0.5 text-xs" role="radiogroup" aria-label="Affichage">
-            {(
-              [
-                ["heat", "Heatmap"],
-                ["raw", "Tracés"],
-              ] as const
-            ).map(([m, label]) => (
-              <button
-                key={m}
-                role="radio"
-                aria-checked={mode === m}
-                onClick={() => setMode(m)}
-                title={m === "heat" ? "Plus un endroit est fréquenté, plus il est lumineux" : "Chaque tracé, sans effet de densité"}
-                className={`rounded px-2 py-1 ${mode === m ? "bg-orange-500 text-white" : "text-neutral-300 hover:text-white"}`}
-              >
-                {label}
-              </button>
-            ))}
-          </div>
-        </div>
-        <DateRangePicker value={range} onChange={setRange} />
-        {sports.length > 1 && (
-          <div className="flex flex-wrap gap-1">
-            {[["__all", "Tous"] as const, ...sports.map((t) => [t, SPORT_LABELS[t] ?? t] as const)].map(([t, label]) => {
-              const on = t === "__all" ? (types ?? []).length === 0 : (types ?? []).includes(t);
-              return (
+          <div className="flex items-center gap-1">
+            <div className="flex rounded-md bg-white/10 p-0.5 text-xs" role="radiogroup" aria-label="Affichage">
+              {(
+                [
+                  ["heat", "Heatmap"],
+                  ["raw", "Tracés"],
+                ] as const
+              ).map(([m, label]) => (
                 <button
-                  key={t}
-                  onClick={() => (t === "__all" ? setTypes([]) : toggle(t))}
-                  className={`rounded-md border px-2 py-0.5 text-xs ${
-                    on ? "border-orange-500 bg-orange-500/20 text-orange-200" : "border-white/15 text-neutral-300 hover:border-white/40"
-                  }`}
+                  key={m}
+                  role="radio"
+                  aria-checked={mode === m}
+                  onClick={() => setMode(m)}
+                  title={m === "heat" ? "Plus un endroit est fréquenté, plus il est lumineux" : "Chaque tracé, sans effet de densité"}
+                  className={`rounded px-2 py-1 ${mode === m ? "bg-orange-500 text-white" : "text-neutral-300 hover:text-white"}`}
                 >
                   {label}
-                  {t !== "__all" && <span className="ml-1 text-neutral-500">{sportCounts.get(t)}</span>}
                 </button>
-              );
-            })}
+              ))}
+            </div>
+            <PanelToggle collapsed={collapsed} onChange={setCollapsed} />
           </div>
-        )}
-        {(syncing || message) && me?.athlete && me.sync.total === 0 && (
-          <p className="text-xs text-neutral-400">{syncing ? "Import de tes activités Strava…" : message}</p>
-        )}
-        {acts?.length === 0 && !range.from && !range.to && me?.athlete?.kind !== "strava" && (
-          <a href="/import" className="block rounded-md bg-orange-600 px-3 py-2 text-center text-xs font-semibold hover:bg-orange-500">
-            Importer mes activités
-          </a>
+        </div>
+        {!collapsed && (
+          <>
+            <label className="-mt-2 flex cursor-pointer items-center gap-1.5 text-xs text-neutral-300">
+              <input type="checkbox" checked={labels} onChange={(e) => setLabels(e.target.checked)} className="accent-orange-500" />
+              Noms sur la carte (villes, rues…)
+            </label>
+            <DateRangePicker value={range} onChange={setRange} />
+            {Object.keys(sportCounts).length > 1 && <SportFilter counts={sportCounts} value={types ?? []} onChange={setTypes} />}
+            {listed.length > 0 && (
+              <div className={`flex flex-col gap-2 border-t border-white/10 pt-3 ${listOpen ? "min-h-0 flex-1" : ""}`}>
+                <button
+                  onClick={() => setListOpen(!listOpen)}
+                  aria-expanded={listOpen}
+                  className="flex items-center justify-between text-xs font-semibold uppercase tracking-wide text-neutral-400 hover:text-white"
+                >
+                  <span>
+                    Activités{" "}
+                    <span className="font-normal normal-case tracking-normal">
+                      {shown.length === listed.length ? `(${listed.length})` : `(${shown.length} / ${listed.length})`}
+                    </span>
+                  </span>
+                  <span aria-hidden>{listOpen ? "▾" : "▸"}</span>
+                </button>
+                {listOpen && <ActivityList items={listed} pick={pick} onChange={setPick} focused={focused} onFocus={focus} />}
+              </div>
+            )}
+            {(syncing || message) && me?.athlete && me.sync.total === 0 && (
+              <p className="text-xs text-neutral-400">{syncing ? "Import de tes activités Strava…" : message}</p>
+            )}
+            {acts?.length === 0 && !range.from && !range.to && me?.athlete?.kind !== "strava" && (
+              <a href="/import" className="block rounded-md bg-orange-600 px-3 py-2 text-center text-xs font-semibold hover:bg-orange-500">
+                Importer mes activités
+              </a>
+            )}
+          </>
         )}
         {error && <p className="text-xs text-red-300">{error}</p>}
       </aside>

@@ -34,6 +34,12 @@ export type ZoneRow = {
 };
 
 export type DateRange = { from?: Date | null; to?: Date | null };
+/** Filtre des passages : plage de dates et, optionnellement, sports (vide = tous). */
+export type HitFilter = DateRange & {
+  types?: string[];
+  /** Choix d'activités : seulement celles-ci (`only`) ou toutes sauf celles-ci. */
+  activities?: { only: boolean; ids: number[] } | null;
+};
 
 /** Crée (si besoin) la ligne d'une zone du catalogue et la renvoie. */
 export async function ensureCatalogZone(slug: string): Promise<ZoneRow> {
@@ -228,21 +234,38 @@ export async function ensureMatched(zoneId: number, athleteId: number) {
   await sql`insert into zone_matches (zone_id, athlete_id) values (${zoneId}, ${athleteId}) on conflict do nothing`;
 }
 
-function rangeSql(r: DateRange) {
+function rangeSql(r: HitFilter) {
   const sql = db();
-  return sql`${r.from ? sql`and h.activity_date >= ${r.from}` : sql``} ${r.to ? sql`and h.activity_date < ${r.to}` : sql``}`;
+  return sql`${r.from ? sql`and h.activity_date >= ${r.from}` : sql``} ${r.to ? sql`and h.activity_date < ${r.to}` : sql``}
+    ${r.types?.length ? sql`and exists (select 1 from activities a where a.id = h.activity_id and a.sport_type = any(${r.types}))` : sql``}
+    ${r.activities ? (r.activities.only ? sql`and h.activity_id = any(${r.activities.ids})` : sql`and h.activity_id <> all(${r.activities.ids})`) : sql``}`;
 }
 
 export type Completion = { doneM: number; totalM: number; pct: number };
 
-/** Complétion d'une zone + ids des tronçons parcourus + rues, sur la plage de dates. */
-export async function zoneCompletion(zoneId: number, athleteId: number, range: DateRange) {
+/** Complétion d'une zone + ids des tronçons parcourus + rues, sur la plage de dates et les sports choisis. */
+export async function zoneCompletion(zoneId: number, athleteId: number, range: HitFilter) {
   const sql = db();
-  const rows = await sql<{ id: number; name: string | null; length_m: number; osm_way_id: number; done: boolean; excluded: boolean }[]>`
+  // sports ayant au moins un passage dans la zone sur la période (sans filtre de sport), avec leur nombre d'activités
+  const [sportRows, actRows, rows] = await Promise.all([
+    sql<{ t: string; n: number }[]>`
+    select a.sport_type t, count(distinct a.id)::int n
+    from segment_hits h join segments s on s.id = h.segment_id join activities a on a.id = h.activity_id
+    where s.zone_id = ${zoneId} and h.athlete_id = ${athleteId} ${rangeSql({ from: range.from, to: range.to })}
+    group by 1`,
+    // activités passées dans la zone (dates + sports, sans le choix d'activités), avec la distance parcourue dans la zone
+    sql<{ id: number; n: string | null; t: string; d: Date; m: number | null; zm: number }[]>`
+    select a.id, a.name n, a.sport_type t, a.start_date d, a.distance_m m, sum(s.length_m)::float8 zm
+    from segment_hits h join segments s on s.id = h.segment_id join activities a on a.id = h.activity_id
+    where s.zone_id = ${zoneId} and h.athlete_id = ${athleteId} ${rangeSql({ ...range, activities: null })}
+    group by a.id
+    order by a.start_date desc`,
+    sql<{ id: number; name: string | null; length_m: number; osm_way_id: number; done: boolean; excluded: boolean }[]>`
     select s.id, s.name, s.length_m, s.osm_way_id,
       exists (select 1 from segment_hits h where h.segment_id = s.id and h.athlete_id = ${athleteId} ${rangeSql(range)}) as done,
       exists (select 1 from way_exclusions x where x.athlete_id = ${athleteId} and x.osm_way_id = s.osm_way_id) as excluded
-    from segments s where s.zone_id = ${zoneId}`;
+    from segments s where s.zone_id = ${zoneId}`,
+  ]);
   let doneM = 0;
   let totalM = 0;
   const doneIds: number[] = [];
@@ -272,6 +295,8 @@ export async function zoneCompletion(zoneId: number, athleteId: number, range: D
   }
   return {
     completion: { doneM, totalM, pct: totalM ? (100 * doneM) / totalM : 0 } satisfies Completion,
+    sports: Object.fromEntries(sportRows.map((r) => [r.t, r.n])) as Record<string, number>,
+    activities: actRows,
     doneIds,
     excludedIds,
     excludedWays: [...excludedWays.values()],

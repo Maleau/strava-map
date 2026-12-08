@@ -3,7 +3,7 @@
 Une application à faire tourner **sur ton ordinateur** pour revoir toutes tes sorties (course à pied, vélo, rando…) :
 
 - **Heatmap** : toutes tes sorties sur une même carte, filtrables par dates et par sport.
-- **Zones** : choisis un quartier, un bois ou un arrondissement de Paris (ou dessine ta propre zone) et découvre **le pourcentage des rues et chemins que tu as déjà parcourus**, avec la carte de ceux qui restent.
+- **Zones** : choisis un quartier, un bois ou un arrondissement de Paris (ou dessine ta propre zone) et découvre **le pourcentage des rues et chemins que tu as déjà parcourus**, avec la carte de ceux qui restent, filtrable par dates et par sport.
 
 Tes tracés restent sur ton ordinateur : rien n'est envoyé sur Internet.
 
@@ -119,8 +119,9 @@ Pour **arrêter** l'application : dans le terminal, appuie sur **Ctrl + C** (sur
 
 ### Utilisation
 
-- **Heatmap** : choisis la période et le sport en haut de la carte. Le mode « Tracés » montre chaque sortie telle quelle.
-- **Zones** : choisis une zone dans la liste ou dessine la tienne. Le premier calcul d'une zone prend de 20 secondes à 2 minutes (les cartes viennent d'OpenStreetMap). Les voies en couleur sont faites, les autres restent à découvrir.
+- **Heatmap** : choisis la période et le sport en haut de la carte. Le mode « Tracés » montre chaque sortie telle quelle. La flèche en haut à droite du panneau le réduit pour dégager la carte. La section **Activités** liste les sorties affichées : cherche par nom ou par date (« 12/03/2025 », « mars 2025 »…), coche ou décoche-les, et clique sur l'une d'elles (ou sur un tracé) pour la voir sur la carte.
+- **Zones** : choisis une zone dans la liste ou dessine la tienne. Le premier calcul d'une zone prend de 20 secondes à 2 minutes (les cartes viennent d'OpenStreetMap). Les voies en vert sont faites, les rouges restent à découvrir. Comme sur la heatmap, tu peux choisir la période et le sport (le choix apparaît quand la zone contient plusieurs sports), et réduire le panneau. L'onglet **Activités** liste les sorties passées dans la zone : décoche celles à ne pas compter (ou garde seulement celles d'une recherche) et le pourcentage se met à jour.
+- **Noms sur la carte** : décoche cette case (heatmap ou zone) pour masquer les noms de villes, rues et lieux et ne garder que les tracés. Le choix vaut pour toutes les cartes.
 - Une voie inaccessible en vrai (chantier, grille fermée…) ? Clique dessus → **Marquer comme inaccessible** : elle ne compte plus dans le pourcentage.
 - **Nouvelles sorties** : refais un export Strava et importe-le à nouveau : les activités déjà présentes sont ignorées. Ou importe seulement les fichiers GPX des nouvelles sorties.
 

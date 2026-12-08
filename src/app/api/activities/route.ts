@@ -9,8 +9,8 @@ export const GET = handle(async (req: Request) => {
   const { from, to } = parseRange(url);
   const types = url.searchParams.get("types")?.split(",").filter(Boolean) ?? [];
   const sql = db();
-  const rows = await sql<{ id: number; t: string; d: Date; m: number | null; p: string }[]>`
-    select id, sport_type t, start_date d, distance_m m, summary_polyline p from activities
+  const rows = await sql<{ id: number; n: string | null; t: string; d: Date; m: number | null; p: string }[]>`
+    select id, name n, sport_type t, start_date d, distance_m m, summary_polyline p from activities
     where athlete_id = ${athleteId} and summary_polyline is not null and summary_polyline <> ''
       ${from ? sql`and start_date >= ${from}` : sql``}
       ${to ? sql`and start_date < ${to}` : sql``}

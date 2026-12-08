@@ -43,6 +43,7 @@ export function DateRangePicker({ value, onChange }: { value: Range; onChange: (
   const active = presets().find((p) => p.range.from === value.from && p.range.to === value.to)?.label;
   return (
     <div className="flex flex-col gap-2">
+      <h3 className="text-xs font-semibold uppercase tracking-wide text-neutral-400">Période</h3>
       <div className="flex flex-wrap gap-1">
         {presets().map((p) => (
           <button

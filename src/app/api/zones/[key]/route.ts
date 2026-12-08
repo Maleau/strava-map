@@ -1,5 +1,5 @@
 import { after, type NextRequest } from "next/server";
-import { parseRange } from "@/lib/range";
+import { parseHitFilter } from "@/lib/range";
 import { handle, requireAthleteId } from "@/lib/session";
 import {
   buildZone,
@@ -19,7 +19,7 @@ async function resolve(key: string, athleteId: number) {
 
 /**
  * Détail d'une zone. Construit le réseau OSM au premier accès (peut prendre ~30 s).
- * ?fields=stats pour ne renvoyer que la complétion (changement de dates).
+ * ?fields=stats pour ne renvoyer que la complétion (changement de dates / sports) ; ?types=Run,Ride pour filtrer par sport ; ?acts=only:… / except:… pour choisir des activités.
  */
 export const GET = handle(async (req: NextRequest, ctx: RouteContext<"/api/zones/[key]">) => {
   const athleteId = await requireAthleteId();
@@ -36,7 +36,7 @@ export const GET = handle(async (req: NextRequest, ctx: RouteContext<"/api/zones
   await ensureMatched(zone.id, athleteId);
   const statsOnly = req.nextUrl.searchParams.get("fields") === "stats";
   const [stats, geometry] = await Promise.all([
-    zoneCompletion(zone.id, athleteId, parseRange(req.nextUrl)),
+    zoneCompletion(zone.id, athleteId, parseHitFilter(req.nextUrl)),
     statsOnly ? null : zoneGeometry(zone.id),
   ]);
   return Response.json({
