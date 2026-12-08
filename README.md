@@ -66,7 +66,7 @@ PostgreSQL démarre ensuite tout seul avec Windows.
 
 ### Récupérer le code
 
-Le code est sur GitHub : <https://github.com/Maleau/strava-map> (dépôt privé pour l'instant : il faut avoir été invité et être connecté à GitHub pour y accéder).
+Le code est sur GitHub : <https://github.com/Maleau/strava-map>.
 
 - **Sans Git** : sur cette page, bouton vert **Code** → **Download ZIP**, puis décompresse le dossier où tu veux (par exemple dans *Documents*). Le dossier s'appelle `strava-map-main`.
 - **Avec Git** : `git clone https://github.com/Maleau/strava-map.git`.
