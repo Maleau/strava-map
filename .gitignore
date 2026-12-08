@@ -39,3 +39,10 @@ yarn-error.log*
 # typescript
 *.tsbuildinfo
 next-env.d.ts
+
+# base locale
+.pgdata/
+!.env.local.example
+
+# copié depuis node_modules
+/public/maplibre-gl-worker.mjs

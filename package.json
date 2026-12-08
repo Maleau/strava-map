@@ -6,21 +6,51 @@
     "dev": "next dev",
     "build": "next build",
     "start": "next start",
-    "lint": "eslint"
+    "lint": "eslint",
+    "typecheck": "tsc --noEmit",
+    "test": "vitest run",
+    "setup": "tsx scripts/setup.ts",
+    "db:start": "LC_ALL=en_US.UTF-8 /opt/homebrew/opt/postgresql@18/bin/pg_ctl -D .pgdata -o \"-p 54329 -k /tmp\" -l .pgdata/server.log start",
+    "db:stop": "/opt/homebrew/opt/postgresql@18/bin/pg_ctl -D .pgdata stop",
+    "db:migrate": "tsx --env-file=.env.local scripts/migrate.ts",
+    "db:seed-demo": "tsx --env-file=.env.local scripts/seed-demo.ts",
+    "zones:rebuild": "tsx --env-file=.env.local scripts/rebuild-zones.ts",
+    "copy-maplibre-worker": "node -e \"require('fs').copyFileSync('node_modules/maplibre-gl/dist/maplibre-gl-worker.mjs','public/maplibre-gl-worker.mjs')\"",
+    "postinstall": "npm run copy-maplibre-worker",
+    "predev": "npm run copy-maplibre-worker",
+    "prebuild": "npm run copy-maplibre-worker"
   },
   "dependencies": {
+    "@deck.gl/core": "^9.4.2",
+    "@deck.gl/layers": "^9.4.2",
+    "@deck.gl/mapbox": "^9.4.2",
+    "@garmin/fitsdk": "^21.223.0",
+    "@mapbox/polyline": "^1.2.1",
+    "@zip.js/zip.js": "^2.25.1",
+    "jose": "^6.3.1",
+    "maplibre-gl": "^6.21.0",
     "next": "16.5.1",
+    "postgres": "^4.2.0",
     "react": "19.3.1",
-    "react-dom": "19.3.1"
+    "react-dom": "19.3.1",
+    "terra-draw": "^1.40.0",
+    "terra-draw-maplibre-gl-adapter": "^1.5.0",
+    "zod": "^4.6.7"
   },
   "devDependencies": {
     "@tailwindcss/turbopack": "4.3.3",
-    "@types/node": "^20",
+    "@types/mapbox__polyline": "^1.0.5",
+    "@types/node": "^24.19.4",
     "@types/react": "^19",
     "@types/react-dom": "^19",
     "eslint": "^10",
     "eslint-config-next": "16.5.1",
     "tailwindcss": "4.3.3",
-    "typescript": "^5"
+    "tsx": "^4.23.15",
+    "typescript": "^5",
+    "vitest": "^5.1.2"
+  },
+  "engines": {
+    "node": ">=20.12"
   }
 }
